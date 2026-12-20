@@ -422,8 +422,11 @@ if (typeof module !== 'undefined') module.exports = Logic;
     voicesSeen = all.length > 0;
     const score = v => (/en[-_]US/i.test(v.lang) ? 4 : /en[-_]GB/i.test(v.lang) ? 2 : 0) +
       (/natural|google us|samantha|aria|jenny|ava|zira/i.test(v.name) ? 3 : 0) + (v.localService ? 1 : 0) - (NOVELTY.test(v.name) ? 20 : 0);
-    voice = all.filter(v => /^en/i.test(v.lang)).sort((a, b) => score(b) - score(a))[0] || null;
+    const list = all.filter(v => /^en/i.test(v.lang)).sort((a, b) => score(b) - score(a));
+    voice = list.find(v => voiceId(v) === db.voice) || list[0] || null;
+    return list.filter(v => !NOVELTY.test(v.name) || v === voice);
   }
+  const voiceId = v => v.voiceURI + '|' + v.lang;
   if (synth) { loadVoices(); synth.addEventListener?.('voiceschanged', loadVoices); }
   const NO_VOICE = 'לא נמצא קול אנגלי במכשיר. צריך להוסיף אנגלית בהגדרות הטלפון, תחת המרת טקסט לדיבור.';
 
@@ -526,7 +529,26 @@ if (typeof module !== 'undefined') module.exports = Logic;
         weakItems.length > 0 && tile('💪', 'מילים לחיזוק', `${cnt(weakItems.length, 'מילה אחת', 'מילים')} שכדאי לתרגל שוב`, () => practice('חיזוק', L.pickItems(weakItems, db.weak, 12)))),
       h('footer', { class: 'foot' },
         btn('📋 הרשימות שלי', () => { enter(); lists(); }),
-        btn('🔊 בדיקת קול', () => say('Hello! Are you ready for dictation?'))));
+        btn('🔊 הקול המקריא', () => { enter(); voices(); })));
+  }
+
+  function voices() {
+    const box = h('div', { class: 'stack', style: 'padding:0' });
+    const accent = { US: 'אמריקאי', GB: 'בריטי', AU: 'אוסטרלי', IN: 'הודי', IE: 'אירי', CA: 'קנדי', ZA: 'דרום אפריקאי', NZ: 'ניו זילנדי' };
+    const test = () => say('Hello! One mouse, two mice.');
+    const draw = () => {
+      const list = loadVoices() || [];
+      box.replaceChildren(...list.map(v => h('label', { class: 'check' },
+        h('input', { type: 'radio', name: 'voice', checked: v === voice, onchange: () => { db.voice = voiceId(v); save(); loadVoices(); test(); } }),
+        h('span', null, en(v.name.replace(/ - English.*$/, '')), h('small', null, accent[v.lang.slice(3, 5).toUpperCase()] || v.lang)))),
+        ...(list.length ? [] : [h('p', null, NO_VOICE)]));
+    };
+    screen(bar('הקול המקריא'), h('main', { class: 'stack' }, h('p', null, 'לחץ על קול כדי לשמוע אותו. הבחירה נשמרת במכשיר הזה.'), box,
+      btn('🔊 השמע שוב', test, 'primary'),
+      h('p', { class: 'he' }, 'הקולות מגיעים מהטלפון או מהדפדפן. אפשר להוריד קולות נוספים בהגדרות הטלפון, אבל לא כולם יופיעו כאן.')));
+    draw();
+    synth?.addEventListener?.('voiceschanged', draw);
+    cleanup = () => synth?.removeEventListener?.('voiceschanged', draw);
   }
 
   function startWords(l) {
